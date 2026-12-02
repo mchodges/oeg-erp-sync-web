@@ -242,3 +242,26 @@ export interface EstimateSyncResult {
   historyError?: string;
   today: string;
 }
+
+// ── PCE Template Types ──────────────────────────────────────────────────────
+
+export interface PceSyncResponse {
+  lines: number;
+  added: number;
+  updated: number;
+  unmatched: string[];
+  notInTemplate: number;
+}
+
+export interface PceFillResponse {
+  filename: string;
+  /** The filled workbook. */
+  base64: string;
+  changed: { tab: string; description: string; oldPrice: number | null; newPrice: number; status: string }[];
+  /** Lines written with the price they already had. */
+  unchanged: number;
+  leftAlone: { tab: string; description: string; oldPrice: number | null; reason: string }[];
+  /** Lines that should have been written but have no writable price cell. */
+  couldNotWrite: string[];
+  removedExtraTab: boolean;
+}

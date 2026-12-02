@@ -5,8 +5,9 @@ import { IngestPanel } from "./IngestPanel";
 import { EstimatePanel } from "./EstimatePanel";
 import { TrendsPanel } from "./TrendsPanel";
 import { AboutPanel } from "./AboutPanel";
+import { PcePanel } from "./PcePanel";
 
-type Mode = "ingest" | "estimate" | "trends" | "about";
+type Mode = "ingest" | "estimate" | "trends" | "pce" | "about";
 
 export default function PricingPage() {
   const [mode, setMode] = useState<Mode>("ingest");
@@ -31,12 +32,14 @@ export default function PricingPage() {
           {tab("ingest", "Ingest")}
           {tab("estimate", "Estimate")}
           {tab("trends", "Trends")}
+          {tab("pce", "PCE")}
           {tab("about", "About")}
         </div>
 
         <p className="text-xs text-gray-500">
           <span className="font-medium text-gray-700">Order of work:</span> 1. Ingest new bid tabs and review the AI
-          matches &rarr; 2. Estimate prices and write them to the Master Catalog. Trends charts price movement over time.
+          matches &rarr; 2. Estimate prices and write them to the Master Catalog &rarr; 3. PCE: fill the template (about
+          quarterly). Trends charts price movement over time.
         </p>
 
         {mode === "ingest" ? (
@@ -44,6 +47,10 @@ export default function PricingPage() {
         ) : mode === "trends" ? (
           <div className="max-w-6xl">
             <TrendsPanel />
+          </div>
+        ) : mode === "pce" ? (
+          <div className="max-w-3xl">
+            <PcePanel />
           </div>
         ) : mode === "about" ? (
           <div className="max-w-3xl">

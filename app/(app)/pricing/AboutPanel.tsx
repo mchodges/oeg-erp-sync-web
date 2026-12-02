@@ -108,6 +108,11 @@ export function AboutPanel() {
             again updates those rows; it never duplicates them.
           </li>
           <li>
+            The <b>PCE</b> tab fills the master template. Prices are rounded (to $0.10 under $10, $1 under $100, $5
+            under $1,000, $50 under $10,000, otherwise $500); a Manual_Override goes in exactly as typed. You review
+            them line by line in the PCE_Lines table first.
+          </li>
+          <li>
             In Airtable, the <b>Current Prices</b> page lists everything by category and <b>Price Trends</b> charts a
             core item month by month.
           </li>
@@ -118,7 +123,7 @@ export function AboutPanel() {
         <ul className="list-disc pl-5 space-y-1">
           <li>
             <b>Each month:</b> ingest the new bid tabs, review the AI matches, then run Estimate. <b>Each quarter:</b>{" "}
-            run Write to Airtable and take the PCE prices from Price_Used.
+            run Write to Airtable, then fill the PCE template from the <b>PCE</b> tab.
           </li>
           <li>These are bid prices, not final construction costs, and they only cover items that were actually bid.</li>
           <li>
