@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
-import type { EstimateSyncResult, MasterCatalogStat, OutlierBid, PricingEstimateResult } from "@/types";
+import type { BoxCurveSummary, EstimateSyncResult, MasterCatalogStat, OutlierBid, PricingEstimateResult } from "@/types";
+import { CURVE_WEIGHT_PROJECTS } from "@/lib/boxCurve";
 import { Card, Spinner, ErrorCard } from "./ui";
 
 type AppState = "idle" | "generating" | "preview" | "writing" | "done" | "error";
@@ -104,6 +105,77 @@ function outliersToCsv(outliers: OutlierBid[]): string {
   return [header, ...rows]
     .map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(","))
     .join("\n");
+}
+
+function boxCurveToCsv(curve: BoxCurveSummary): string {
+  const header = ["Size", "Concrete (sq ft)", "Price", "Curve Price", "Own Bid Price", "Bids", "Projects", "Catalog Item", "Note"];
+  const rows = curve.table.map((r) => [
+    r.size,
+    r.sqFt,
+    r.price,
+    r.curvePrice,
+    r.ownPrice ?? "",
+    r.bids,
+    r.projects,
+    r.catalogItem ?? "",
+    r.stretched ? "Smaller or larger than any size bid" : "",
+  ]);
+  return [header, ...rows]
+    .map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(","))
+    .join("\n");
+}
+
+function BoxCurveCard({ curve }: { curve: BoxCurveSummary }) {
+  return (
+    <details className="px-5 py-3 rounded-xl bg-white border border-gray-200 text-sm text-gray-700">
+      <summary className="cursor-pointer font-semibold">
+        Box culvert curve: {fmtMoney(curve.base)} + {fmtMoney(curve.perSqFt)} per sq ft of concrete, per LF
+      </summary>
+      <p className="mt-2 text-xs text-gray-500">
+        Fitted to {curve.points} prices (one per size per project) from {curve.projects} projects over {curve.sizes}{" "}
+        sizes; a project typically lands {Math.round(curve.medianMiss * 100)}% from it. A size&apos;s price blends the
+        curve with its own bids, the curve counting as much as {CURVE_WEIGHT_PROJECTS} projects. A * marks a size
+        smaller or larger than any that was bid, so treat it as rough.
+      </p>
+      <button
+        onClick={() =>
+          downloadText(boxCurveToCsv(curve), `Box_Culvert_Prices_${new Date().toISOString().split("T")[0]}.csv`)
+        }
+        className="mt-2 px-3 py-1.5 text-xs font-medium text-gray-600 rounded-lg border border-gray-300 hover:bg-gray-50"
+      >
+        Download box prices
+      </button>
+      <div className="mt-2 max-h-[320px] overflow-auto">
+        <table className="w-full text-xs">
+          <thead className="sticky top-0 bg-white text-gray-500 uppercase tracking-wide">
+            <tr className="border-b border-gray-100">
+              {["Size", "Concrete sq ft", "Price", "Curve", "Own bids", "Bids / projects", "In catalog"].map((h) => (
+                <th key={h} className="px-2 py-2 text-left font-medium">
+                  {h}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-gray-50 font-mono">
+            {curve.table.map((r) => (
+              <tr key={r.size}>
+                <td className="px-2 py-1">
+                  {r.size}
+                  {r.stretched && "*"}
+                </td>
+                <td className="px-2 py-1">{r.sqFt.toFixed(1)}</td>
+                <td className="px-2 py-1 font-semibold">{fmtMoney(r.price)}</td>
+                <td className="px-2 py-1">{fmtMoney(r.curvePrice)}</td>
+                <td className="px-2 py-1">{fmtMoney(r.ownPrice)}</td>
+                <td className="px-2 py-1">{r.bids ? `${r.bids} / ${r.projects}` : "—"}</td>
+                <td className="px-2 py-1 font-sans">{r.catalogItem ? "Yes" : "No"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </details>
+  );
 }
 
 function downloadText(csv: string, filename: string) {
@@ -269,8 +341,9 @@ export function EstimatePanel() {
             <details className="px-5 py-3 rounded-xl bg-amber-50 border border-amber-200 text-sm text-amber-800">
               <summary className="cursor-pointer">
                 {estimate.scopeConflicts.reduce((n, c) => n + c.rows, 0).toLocaleString()} bid rows were left
-                out because their match mixes up an inlet stage with a whole inlet. Correct the match in
-                Living_Matches to count them again.
+                out because they price different work from the item they are matched to (an inlet stage and a
+                whole inlet, or a trenchless box and an open-cut one). Correct the match in Living_Matches to count
+                them again.
               </summary>
               <ul className="mt-2 space-y-1 text-xs">
                 {estimate.scopeConflicts.map((c, i) => (
@@ -317,6 +390,8 @@ export function EstimatePanel() {
               </ul>
             </details>
           )}
+
+          {estimate.boxCurve && <BoxCurveCard curve={estimate.boxCurve} />}
 
           <Card className="overflow-hidden">
             <div className="px-6 py-3 border-b border-gray-100 bg-gray-50 flex items-center justify-between">
@@ -394,6 +469,14 @@ export function EstimatePanel() {
                         <>
                           <td className="px-4 py-3 text-right font-mono text-xs font-semibold text-gray-900">
                             {fmtMoney(r.recommendedPrice)}
+                            {r.curvePrice != null && (
+                              <span
+                                className="block text-[10px] font-sans font-normal text-gray-400"
+                                title={r.priceBasis}
+                              >
+                                curve {fmtMoney(r.curvePrice)}
+                              </span>
+                            )}
                             {r.manualOverride != null && (
                               <span
                                 className="block text-[10px] font-sans font-normal text-indigo-600"

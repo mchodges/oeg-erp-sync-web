@@ -1,9 +1,21 @@
-import type { MasterCatalogStat, OutlierBid, PriceHistoryRow, ScopeConflict, UnitMismatch } from "@/types";
+import type { BoxCurveSummary, MasterCatalogStat, OutlierBid, PriceHistoryRow, ScopeConflict, UnitMismatch } from "@/types";
 import type { BidHistoryRow } from "./supabase";
 import type { MasterCatalogRecord } from "./airtablePricing";
 import { combineSplitBids, type AcceptedLine } from "./combineBids";
 import { normalizeDescription } from "./normalizeText";
 import { scopeConflict } from "./inletScope";
+import {
+  blendWithCurve,
+  boxLabel,
+  concreteSqFt,
+  curvePrice,
+  fitBoxCurve,
+  listedSizes,
+  ownShare,
+  parseBoxItem,
+  type BoxBid,
+  type BoxSize,
+} from "./boxCurve";
 import { priceChecks } from "./priceCheck";
 import { normalizeUnit, unitsConflict } from "./units";
 import { parseBidDate } from "./priceTrend";
@@ -137,6 +149,8 @@ export interface EstimateReport {
   scopeConflicts: ScopeConflict[];
   /** Monthly rows for the core catalog items (Master_Catalog.Core), for the Price_History table. */
   history: PriceHistoryRow[];
+  /** The RCB box price curve and what it gives for each size; null when there is too little to fit. */
+  boxCurve: BoxCurveSummary | null;
 }
 
 /**
@@ -203,7 +217,8 @@ export function computeEstimateReport(
       continue;
     }
 
-    // A stage of an inlet is never priced as a whole one, or the reverse, however it was matched.
+    // A stage of an inlet is never priced as a whole one, or the reverse, and a trenchless box never
+    // as an open-cut one, however it was matched.
     const conflict = catalogItem ? scopeConflict(row.originalDescription, catalogItem.masterItemName) : null;
     if (catalogItem && conflict) {
       const groupKey = `${masterItem}|${normalizeDescription(row.originalDescription)}`;
@@ -268,6 +283,12 @@ export function computeEstimateReport(
   const history: PriceHistoryRow[] = [];
   const outliers: OutlierBid[] = [];
   const outlierCounts = new Map<string, number>();
+  const boxItems = new Map<string, BoxSize>();
+  for (const item of masterCatalog) {
+    const size = parseBoxItem(item.masterItemName);
+    if (size && !item.excludeFromStats && normalizeUnit(item.standardUnit) === "LF") boxItems.set(item.id, size);
+  }
+  const boxBids: BoxBid[] = [];
   for (const [masterItem, samples] of groups) {
     const item = catalogById.get(masterItem);
     // Allowance items are not priced at all, so there is nothing to screen.
@@ -286,6 +307,10 @@ export function computeEstimateReport(
       });
     }
     if (removed.length > 0) outlierCounts.set(masterItem, removed.length);
+    const boxSize = boxItems.get(masterItem);
+    if (boxSize) {
+      for (const s of kept) boxBids.push({ ...boxSize, price: s.price, date: s.date, projectName: s.projectName });
+    }
     // Count / average / median / low / high come from the recent window, not all history.
     const recent = recentWindow(kept, asOf);
     calcResults.set(masterItem, computeStats(recent.samples));
@@ -311,6 +336,23 @@ export function computeEstimateReport(
       }
     }
   }
+  // Box sizes are priced from one curve over concrete area, blended with each size's own bids.
+  const curve = fitBoxCurve(boxBids, asOf);
+  const boxPrices = new Map<string, { curve: number; own: number | null }>();
+  if (curve) {
+    for (const [id, size] of boxItems) {
+      const own = recommendations.get(id) ?? recommend([], asOf);
+      const fromCurve = curvePrice(curve, size);
+      const price = round2(blendWithCurve(fromCurve, own.price, own.projects));
+      const area = `${concreteSqFt(size).toFixed(1)} sq ft of concrete`;
+      const basis =
+        own.price === null
+          ? `Box curve $${Math.round(fromCurve)} (${area}); no bids of its own`
+          : `Box curve $${Math.round(fromCurve)} (${area}) blended with own bids $${Math.round(own.price)} (own counts ${Math.round(ownShare(own.projects) * 100)}%): ${own.basis}`;
+      recommendations.set(id, { ...own, price, basis });
+      boxPrices.set(id, { curve: round2(fromCurve), own: own.price });
+    }
+  }
   history.sort((a, b) => a.masterItem.localeCompare(b.masterItem) || a.month.localeCompare(b.month));
   outliers.sort((a, b) => a.masterItem.localeCompare(b.masterItem) || a.price - b.price);
 
@@ -333,6 +375,8 @@ export function computeEstimateReport(
       recommendedPrice: rec.price,
       priceBids: rec.bids,
       priceCheck: "",
+      curvePrice: boxPrices.get(item.id)?.curve ?? null,
+      ownPrice: boxPrices.get(item.id)?.own ?? null,
       priceP25: rec.p25,
       priceP75: rec.p75,
       priceConfidence: rec.confidence,
@@ -351,6 +395,31 @@ export function computeEstimateReport(
   const checks = priceChecks(report, masterCatalog, leftOut);
   for (const row of report) row.priceCheck = checks.get(row.recordId) ?? "";
 
+  let boxCurve: BoxCurveSummary | null = null;
+  if (curve) {
+    const bySize = new Map([...boxItems].map(([id, size]) => [boxLabel(size), id]));
+    boxCurve = {
+      ...curve,
+      table: listedSizes([...boxItems.values()]).map((size) => {
+        const id = bySize.get(boxLabel(size));
+        const rec = id ? recommendations.get(id) : undefined;
+        const sqFt = concreteSqFt(size);
+        const fromCurve = curvePrice(curve, size);
+        return {
+          size: boxLabel(size),
+          sqFt: round2(sqFt),
+          curvePrice: round2(fromCurve),
+          catalogItem: id ? (catalogById.get(id)?.masterItemName ?? null) : null,
+          bids: rec?.bids ?? 0,
+          projects: rec?.projects ?? 0,
+          ownPrice: id ? (boxPrices.get(id)?.own ?? null) : null,
+          price: rec?.price ?? round2(fromCurve),
+          stretched: sqFt < curve.minSqFt || sqFt > curve.maxSqFt,
+        };
+      }),
+    };
+  }
+
   const scopeConflicts = [...conflictGroups.values()].sort(
     (a, b) => a.masterItem.localeCompare(b.masterItem) || b.rows - a.rows,
   );
@@ -365,5 +434,6 @@ export function computeEstimateReport(
     outliers,
     scopeConflicts,
     history,
+    boxCurve,
   };
 }

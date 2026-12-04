@@ -5,6 +5,7 @@
  * report, the trends, the AI matcher and the review screen.
  */
 import { normalizeDescription } from "./normalizeText";
+import { isTrenchlessLine, parseBoxItem } from "./boxCurve";
 
 /** What part of an inlet a bid line prices. "partial" is a split line that names no stage number. */
 export type LineScope = "whole" | "stage1" | "stage2" | "partial";
@@ -67,6 +68,10 @@ export function itemStage(itemName: string): 1 | 2 | null {
 
 /** Why this bid line cannot be priced under this catalog item, or null when it can. */
 export function scopeConflict(description: string, itemName: string): string | null {
+  // Not an inlet rule, but checked in the same places: a box item prices open-cut work only.
+  if (parseBoxItem(itemName)) {
+    return isTrenchlessLine(description) ? "The line is trenchless or jacked work; this item is an open-cut box." : null;
+  }
   if (!isInletItem(itemName)) return null;
   const line = lineScope(description);
   const item = itemStage(itemName);

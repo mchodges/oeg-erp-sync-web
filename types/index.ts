@@ -171,6 +171,10 @@ export interface MasterCatalogStat {
   priceBids: number;
   /** Why this price deserves a second look, "" when there is nothing to say (see lib/priceCheck.ts). */
   priceCheck: string;
+  /** RCB box items only: the price the box curve gives for this size, before blending (see lib/boxCurve.ts). */
+  curvePrice: number | null;
+  /** RCB box items only: the price from this size's own bids, before blending. */
+  ownPrice: number | null;
   /** Low and high ends of the middle half of bids. */
   priceP25: number | null;
   priceP75: number | null;
@@ -233,6 +237,36 @@ export interface ScopeConflict {
   rows: number;
 }
 
+/** One box size in the curve table. */
+export interface BoxCurveRow {
+  /** "8'x5'" */
+  size: string;
+  /** Concrete in the cross-section, sq ft. */
+  sqFt: number;
+  curvePrice: number;
+  /** The catalog item for this size, or null when the catalog has none. */
+  catalogItem: string | null;
+  bids: number;
+  projects: number;
+  ownPrice: number | null;
+  /** The price to use: curve blended with own bids, or the curve alone. */
+  price: number;
+  /** True when this size is smaller or larger than any that was bid. */
+  stretched: boolean;
+}
+
+export interface BoxCurveSummary {
+  base: number;
+  perSqFt: number;
+  points: number;
+  sizes: number;
+  projects: number;
+  medianMiss: number;
+  minSqFt: number;
+  maxSqFt: number;
+  table: BoxCurveRow[];
+}
+
 export interface PricingEstimateResult {
   report: MasterCatalogStat[];
   reviewCount: number;
@@ -242,6 +276,8 @@ export interface PricingEstimateResult {
   outlierCount: number;
   outliers: OutlierBid[];
   scopeConflicts: ScopeConflict[];
+  /** The RCB box price curve; null when there is too little to fit. */
+  boxCurve: BoxCurveSummary | null;
   /** Monthly rows for the core items, written to Price_History by "Write to Airtable". */
   history: PriceHistoryRow[];
   today: string;

@@ -6,6 +6,7 @@ import {
   STATS_WINDOWS_MONTHS,
 } from "@/lib/recommendedPrice";
 import { STAGE_GAP_MIN_BIDS, STAGE_GAP_SHARE, WIDE_SPREAD_RATIO } from "@/lib/priceCheck";
+import { CURVE_GAP_SHARE, CURVE_WEIGHT_PROJECTS } from "@/lib/boxCurve";
 import { Card } from "./ui";
 
 /** Share of a bid's influence left after it is `months` old. */
@@ -83,6 +84,22 @@ export function AboutPanel() {
           more than {Math.round(STAGE_GAP_SHARE * 100)}% below Stage 1 plus Stage 2 (when each has{" "}
           {STAGE_GAP_MIN_BIDS}+ bids), or its middle half is spread {WIDE_SPREAD_RATIO} times or more. It never changes
           a price.
+        </p>
+      </Section>
+
+      <Section title="Box culverts are priced from a curve">
+        <p>
+          There are too many box (RCB) sizes for each to be bid often, so one line is fitted across all of them:{" "}
+          <b>price per LF = a base amount plus a rate times the concrete in the cross-section</b>. Concrete area comes
+          from the opening size and the TxDOT standard wall thickness. Each project counts once per size and recent
+          projects count more.
+        </p>
+        <p>
+          A size&apos;s recommended price blends the curve with its own bids. The curve counts as much as{" "}
+          {CURVE_WEIGHT_PROJECTS} projects, so a size bid on {CURVE_WEIGHT_PROJECTS} projects is half and half, and a
+          size never bid takes the curve price. A size whose own bids are more than{" "}
+          {Math.round(CURVE_GAP_SHARE * 100)}% from the curve is marked <b>CHECK</b>. Trenchless and jacked box lines are
+          left out. Sizes not yet in the catalog are listed under <b>Box culvert curve</b> on the Estimate screen.
         </p>
       </Section>
 

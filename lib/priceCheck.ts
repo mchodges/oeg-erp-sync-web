@@ -5,6 +5,7 @@
 import type { MasterCatalogStat } from "@/types";
 import type { MasterCatalogRecord } from "./airtablePricing";
 import { isInletItem, itemStage } from "./inletScope";
+import { CURVE_GAP_SHARE, parseBoxItem } from "./boxCurve";
 
 /** A whole inlet this far under its Stage 1 + Stage 2 prices is flagged. */
 export const STAGE_GAP_SHARE = 0.1;
@@ -33,7 +34,22 @@ export function priceChecks(
     const notes: string[] = [];
     const dropped = leftOut.get(row.recordId) ?? 0;
     if (dropped > 0) {
-      notes.push(`${dropped} bid line${dropped === 1 ? "" : "s"} left out: stage and whole inlet mixed up`);
+      const why = parseBoxItem(row.masterItem) ? "trenchless work matched to an open-cut box" : "stage and whole inlet mixed up";
+      notes.push(`${dropped} bid line${dropped === 1 ? "" : "s"} left out: ${why}`);
+    }
+
+    // A box size priced by the curve: say so when it has no bids, or its own bids disagree with it.
+    if (row.curvePrice !== null) {
+      if (row.ownPrice === null) {
+        notes.push("no bids of its own: priced from the box curve");
+      } else {
+        const gap = row.ownPrice / row.curvePrice - 1;
+        if (Math.abs(gap) > CURVE_GAP_SHARE) {
+          notes.push(
+            `its own bids (${dollars(row.ownPrice)}) are ${Math.round(Math.abs(gap) * 100)}% ${gap > 0 ? "above" : "below"} the box curve (${dollars(row.curvePrice)})`,
+          );
+        }
+      }
     }
 
     // The next two compare a whole inlet with its stages, so they need an inlet split into both.

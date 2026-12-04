@@ -17,8 +17,8 @@ export async function generateEstimate(): Promise<PricingEstimateResult> {
   ]);
 
   const today = new Date().toISOString().split("T")[0];
-  const { report, reviewCount, ignoredCount, unitMismatchCount, unitMismatches, outlierCount, outliers, scopeConflicts, history } =
+  const { report, reviewCount, ignoredCount, unitMismatchCount, unitMismatches, outlierCount, outliers, scopeConflicts, history, boxCurve } =
     computeEstimateReport(bidHistory, dictionaryMap, masterCatalog, ignoredDescriptions, today);
 
-  return { report, reviewCount, ignoredCount, unitMismatchCount, unitMismatches, outlierCount, outliers, scopeConflicts, history, today };
+  return { report, reviewCount, ignoredCount, unitMismatchCount, unitMismatches, outlierCount, outliers, scopeConflicts, history, boxCurve, today };
 }
