@@ -10,19 +10,20 @@ export const maxDuration = 60;
  * Recomputes the report on the server instead of trusting a report posted by the browser,
  * so this endpoint can only ever write what the data actually says.
  *
- * Writes two things: the price columns on every Master_Catalog item (never Manual_Override or
- * Core, which are typed by hand), then one Price_History row per core item per month. The history
+ * Writes two things: the price columns and Price_Check warning on every Master_Catalog item (never
+ * Manual_Override or Core, which are typed by hand), then one Price_History row per core item per month. The history
  * rows are matched on their Key, so running this again updates them rather than adding copies.
  */
 export async function POST() {
   try {
     const { report, history, today } = await generateEstimate();
 
-    const updated = await updateRecords(
+    const writeCatalog = (withCheck: boolean) => updateRecords(
       MASTER_CATALOG_TABLE(),
       report.map((row) => ({
         id: row.recordId,
         fields: {
+          ...(withCheck ? { Price_Check: row.priceCheck } : {}),
           Count: row.count,
           Weighted_Avg: row.weightedAvg,
           Median: row.median,
@@ -40,7 +41,16 @@ export async function POST() {
       PRICING_BASE_ID(),
     );
 
-    const result: EstimateSyncResult = { updated: updated.length, historyRows: 0, today };
+    // A base without the Price_Check field rejects the first batch, so nothing is half written.
+    let priceCheckSkipped = false;
+    const updated = await writeCatalog(true).catch((e) => {
+      const message = e instanceof Error ? e.message : String(e);
+      if (!message.includes("UNKNOWN_FIELD_NAME") || !message.includes("Price_Check")) throw e;
+      priceCheckSkipped = true;
+      return writeCatalog(false);
+    });
+
+    const result: EstimateSyncResult = { updated: updated.length, historyRows: 0, today, priceCheckSkipped };
     try {
       result.historyRows = await upsertRecords(
         PRICE_HISTORY_TABLE(),

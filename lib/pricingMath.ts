@@ -1,8 +1,10 @@
-import type { MasterCatalogStat, OutlierBid, PriceHistoryRow, UnitMismatch } from "@/types";
+import type { MasterCatalogStat, OutlierBid, PriceHistoryRow, ScopeConflict, UnitMismatch } from "@/types";
 import type { BidHistoryRow } from "./supabase";
 import type { MasterCatalogRecord } from "./airtablePricing";
 import { combineSplitBids, type AcceptedLine } from "./combineBids";
 import { normalizeDescription } from "./normalizeText";
+import { scopeConflict } from "./inletScope";
+import { priceChecks } from "./priceCheck";
 import { normalizeUnit, unitsConflict } from "./units";
 import { parseBidDate } from "./priceTrend";
 import { monthlyHistory, recentWindow, recommend } from "./recommendedPrice";
@@ -131,6 +133,8 @@ export interface EstimateReport {
   /** Bids thrown out because their price is far from the item's other bids (see screenOutliers). */
   outlierCount: number;
   outliers: OutlierBid[];
+  /** Lines left out because they mix up an inlet stage with a whole inlet (see lib/inletScope.ts). */
+  scopeConflicts: ScopeConflict[];
   /** Monthly rows for the core catalog items (Master_Catalog.Core), for the Price_History table. */
   history: PriceHistoryRow[];
 }
@@ -151,6 +155,8 @@ export function computeEstimateReport(
   let unitMismatchCount = 0;
   const catalogById = new Map(masterCatalog.map((c) => [c.id, c]));
   const mismatchGroups = new Map<string, UnitMismatch>();
+  const conflictGroups = new Map<string, ScopeConflict>();
+  const leftOut = new Map<string, number>();
   const seenDupeKeys = new Set<string>();
   const groups = new Map<string, Sample[]>();
   const accepted: AcceptedLine[] = [];
@@ -194,6 +200,24 @@ export function computeEstimateReport(
           rows: 1,
         });
       }
+      continue;
+    }
+
+    // A stage of an inlet is never priced as a whole one, or the reverse, however it was matched.
+    const conflict = catalogItem ? scopeConflict(row.originalDescription, catalogItem.masterItemName) : null;
+    if (catalogItem && conflict) {
+      const groupKey = `${masterItem}|${normalizeDescription(row.originalDescription)}`;
+      const group = conflictGroups.get(groupKey);
+      if (group) group.rows++;
+      else {
+        conflictGroups.set(groupKey, {
+          masterItem: catalogItem.masterItemName,
+          description: row.originalDescription,
+          reason: conflict,
+          rows: 1,
+        });
+      }
+      leftOut.set(masterItem, (leftOut.get(masterItem) ?? 0) + 1);
       continue;
     }
 
@@ -307,6 +331,8 @@ export function computeEstimateReport(
       combinedCount: combinedCounts.get(item.id) ?? 0,
       outliersRemoved: outlierCounts.get(item.id) ?? 0,
       recommendedPrice: rec.price,
+      priceBids: rec.bids,
+      priceCheck: "",
       priceP25: rec.p25,
       priceP75: rec.p75,
       priceConfidence: rec.confidence,
@@ -322,6 +348,12 @@ export function computeEstimateReport(
     };
   });
 
+  const checks = priceChecks(report, masterCatalog, leftOut);
+  for (const row of report) row.priceCheck = checks.get(row.recordId) ?? "";
+
+  const scopeConflicts = [...conflictGroups.values()].sort(
+    (a, b) => a.masterItem.localeCompare(b.masterItem) || b.rows - a.rows,
+  );
   const unitMismatches = [...mismatchGroups.values()].sort((a, b) => b.rows - a.rows);
   return {
     report,
@@ -331,6 +363,7 @@ export function computeEstimateReport(
     unitMismatches,
     outlierCount: outliers.length,
     outliers,
+    scopeConflicts,
     history,
   };
 }

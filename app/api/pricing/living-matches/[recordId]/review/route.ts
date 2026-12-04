@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { updateRecord } from "@/lib/airtable";
-import { LIVING_MATCHES_TABLE, PRICING_BASE_ID } from "@/lib/airtablePricing";
+import { fetchRecord, updateRecord } from "@/lib/airtable";
+import { fetchMasterCatalog, LIVING_MATCHES_TABLE, PRICING_BASE_ID } from "@/lib/airtablePricing";
+import { scopeConflict } from "@/lib/inletScope";
 
 export async function POST(
   req: NextRequest,
@@ -17,6 +18,20 @@ export async function POST(
       if (!masterItemId?.trim()) {
         return NextResponse.json(
           { error: "masterItemId is required to approve a match." },
+          { status: 400 },
+        );
+      }
+      // The description is read from Airtable, not taken from the browser.
+      const [record, catalog] = await Promise.all([
+        fetchRecord(LIVING_MATCHES_TABLE(), recordId, PRICING_BASE_ID()),
+        fetchMasterCatalog(),
+      ]);
+      const item = catalog.find((c) => c.id === masterItemId.trim());
+      const description = String(record.fields.Raw_Description ?? "");
+      const conflict = item ? scopeConflict(description, item.masterItemName) : null;
+      if (conflict) {
+        return NextResponse.json(
+          { error: `Not saved. ${conflict} Pick the matching item, or "No match".` },
           { status: 400 },
         );
       }

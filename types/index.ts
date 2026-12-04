@@ -167,6 +167,10 @@ export interface MasterCatalogStat {
   outliersRemoved: number;
   /** Recency-weighted median of the item's bids (see lib/recommendedPrice.ts); null with no bids or for allowance items. */
   recommendedPrice: number | null;
+  /** How many bids the recommended price uses. */
+  priceBids: number;
+  /** Why this price deserves a second look, "" when there is nothing to say (see lib/priceCheck.ts). */
+  priceCheck: string;
   /** Low and high ends of the middle half of bids. */
   priceP25: number | null;
   priceP75: number | null;
@@ -221,6 +225,14 @@ export interface UnitMismatch {
   rows: number;
 }
 
+/** Bid lines left out because they price one stage of an inlet under a whole item, or the reverse. */
+export interface ScopeConflict {
+  masterItem: string;
+  description: string;
+  reason: string;
+  rows: number;
+}
+
 export interface PricingEstimateResult {
   report: MasterCatalogStat[];
   reviewCount: number;
@@ -229,6 +241,7 @@ export interface PricingEstimateResult {
   unitMismatches: UnitMismatch[];
   outlierCount: number;
   outliers: OutlierBid[];
+  scopeConflicts: ScopeConflict[];
   /** Monthly rows for the core items, written to Price_History by "Write to Airtable". */
   history: PriceHistoryRow[];
   today: string;
@@ -240,6 +253,8 @@ export interface EstimateSyncResult {
   historyRows: number;
   /** Set when the catalog was updated but the Price_History write failed. */
   historyError?: string;
+  /** True when Master_Catalog has no Price_Check field, so the warnings were not written. */
+  priceCheckSkipped?: boolean;
   today: string;
 }
 

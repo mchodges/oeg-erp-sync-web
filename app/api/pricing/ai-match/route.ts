@@ -14,6 +14,7 @@ import { selectExamples } from "@/lib/matchExamples";
 import { findApprovedTwin, indexApproved } from "@/lib/nearDuplicate";
 import { normalizeDescription } from "@/lib/normalizeText";
 import { unitsConflict } from "@/lib/units";
+import { scopeConflict } from "@/lib/inletScope";
 import type { LivingMatchGuess, UnmatchedItem } from "@/types";
 
 export const maxDuration = 60;
@@ -42,10 +43,15 @@ export async function POST(req: NextRequest) {
     const idToName = catalogIdToName(catalog);
     const nameToId = catalogNameToId(catalog);
 
+    // A past match that mixes an inlet stage with a whole inlet is wrong, so it neither teaches the
+    // AI nor vouches for a new line.
+    const mixesStages = (description: string, itemId: string) =>
+      scopeConflict(description, idToName.get(itemId) ?? "") !== null;
+
     // Every past reviewer decision is available to the AI: approved matches teach it which item a
     // kind of line belongs to, and "no match" decisions teach it which lines the catalog lacks.
     const verified = allMatches
-      .filter((r) => r.status === "Verified" && !r.autoApproved)
+      .filter((r) => r.status === "Verified" && !r.autoApproved && !mixesStages(r.rawDescription, r.masterItemId))
       .map((v) => ({
         rawDescription: v.rawDescription,
         rawUnit: v.rawUnit,
@@ -64,6 +70,7 @@ export async function POST(req: NextRequest) {
     const approvedByPerson = indexApproved(
       allMatches
         .filter((r) => r.status === "Verified" && !r.autoApproved && r.rawDescription && r.masterItemId)
+        .filter((r) => !mixesStages(r.rawDescription, r.masterItemId))
         .map((r) => ({ rawDescription: r.rawDescription, masterItemId: r.masterItemId })),
     );
     const catalogById = new Map(catalog.map((c) => [c.id, c]));
@@ -73,6 +80,8 @@ export async function POST(req: NextRequest) {
     // description is nearly word-for-word identical and went to that same item.
     const decisions = guesses.map((g) => {
       const matchedId = nameToId.get(g.aiGuess);
+      // Left unlinked for a person to pick: never saved against the wrong part of an inlet.
+      if (matchedId && mixesStages(g.rawDescription, matchedId)) return { matchedId: undefined, twin: null };
       if (g.confidence !== "High" || !matchedId) return { matchedId, twin: null };
       const unit = catalogById.get(matchedId)?.standardUnit;
       if (unitsConflict(g.rawUnit, unit)) return { matchedId, twin: null };

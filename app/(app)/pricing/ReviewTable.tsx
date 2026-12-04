@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { LivingMatchRecord, MasterCatalogOption } from "@/types";
 import { unitsConflict } from "@/lib/units";
+import { scopeConflict } from "@/lib/inletScope";
 import { Card, ConfidenceBadge } from "./ui";
 import { MasterItemPicker } from "./MasterItemPicker";
 import { AddCatalogItemDialog } from "./AddCatalogItemDialog";
@@ -319,6 +320,8 @@ export function ReviewTable({ records, masterItems, onReviewed, onCatalogItemAdd
             {visible.map((r) => {
               const mismatch = mismatchFor(r);
               const aiNoMatch = isNoMatch(r.aiGuess);
+              const chosen = itemById.get(choiceFor(r));
+              const stageProblem = chosen ? scopeConflict(r.rawDescription, chosen.name) : null;
               return (
                 <tr key={r.recordId} className="hover:bg-gray-50 transition-colors">
                   {/* Every cell is top-aligned; the text cells get extra top padding so their first line
@@ -356,6 +359,11 @@ export function ReviewTable({ records, masterItems, onReviewed, onCatalogItemAdd
                         The AI found no suitable catalog item.
                       </p>
                     )}
+                    {stageProblem && (
+                      <p className="mt-1 text-[11px] text-red-700 max-w-[340px]">
+                        ⚠ {stageProblem} It cannot be approved with this item.
+                      </p>
+                    )}
                     {mismatch && (
                       <p className="mt-1 text-[11px] text-amber-700 max-w-[340px]">
                         ⚠ This line is priced per {r.rawUnit}; “{mismatch.name}” is per {mismatch.unit}.
@@ -366,7 +374,7 @@ export function ReviewTable({ records, masterItems, onReviewed, onCatalogItemAdd
                   <td className="px-4 py-3 align-top text-right whitespace-nowrap">
                     <button
                       onClick={() => review(r.recordId, "approve", choiceFor(r))}
-                      disabled={pending[r.recordId] || !choiceFor(r)}
+                      disabled={pending[r.recordId] || !choiceFor(r) || !!stageProblem}
                       className="px-3 py-1.5 bg-green-600 text-white text-xs font-semibold rounded-md
                         hover:bg-green-700 disabled:opacity-40 disabled:cursor-not-allowed mr-2"
                     >

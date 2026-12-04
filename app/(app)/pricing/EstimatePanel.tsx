@@ -64,6 +64,7 @@ function toCsv(report: MasterCatalogStat[]): string {
     "Low",
     "High",
     "Notes",
+    "Check",
   ];
   const rows = report.map((r) => [
     r.masterItem,
@@ -90,6 +91,7 @@ function toCsv(report: MasterCatalogStat[]): string {
     ]
       .filter(Boolean)
       .join("; "),
+    r.priceCheck,
   ]);
   return [header, ...rows]
     .map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(","))
@@ -263,6 +265,24 @@ export function EstimatePanel() {
             </div>
           )}
 
+          {estimate.scopeConflicts.length > 0 && (
+            <details className="px-5 py-3 rounded-xl bg-amber-50 border border-amber-200 text-sm text-amber-800">
+              <summary className="cursor-pointer">
+                {estimate.scopeConflicts.reduce((n, c) => n + c.rows, 0).toLocaleString()} bid rows were left
+                out because their match mixes up an inlet stage with a whole inlet. Correct the match in
+                Living_Matches to count them again.
+              </summary>
+              <ul className="mt-2 space-y-1 text-xs">
+                {estimate.scopeConflicts.map((c, i) => (
+                  <li key={i}>
+                    <span className="font-semibold">{c.masterItem}</span> ({c.rows} {c.rows === 1 ? "row" : "rows"}):{" "}
+                    {c.description} <span className="text-amber-700">{c.reason}</span>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+
           {estimate.unitMismatchCount > 0 && (
             <details className="px-5 py-3 rounded-xl bg-amber-50 border border-amber-200 text-sm text-amber-800">
               <summary className="cursor-pointer">
@@ -332,6 +352,9 @@ export function EstimatePanel() {
                           </span>
                         )}
                         {r.masterItem}
+                        {r.priceCheck && (
+                          <span className="block min-w-[240px] text-[11px] text-amber-700">CHECK: {r.priceCheck}</span>
+                        )}
                         {r.excludeFromStats && (
                           <span
                             title="Allowance/contingency item — bid unit prices are nominal placeholders, not real market pricing. Excluded from stats."
@@ -460,6 +483,11 @@ export function EstimatePanel() {
             <div className="text-3xl font-bold text-green-700">{syncResult.historyRows}</div>
             <div className="text-xs text-gray-500 mt-1">price history rows (core items)</div>
           </div>
+          {syncResult.priceCheckSkipped && (
+            <p className="mb-6 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800">
+              Prices were written, but the CHECK warnings were not: Master_Catalog has no Price_Check field.
+            </p>
+          )}
           {syncResult.historyError && (
             <p className="mb-6 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800">
               The catalog was updated, but the price history could not be written: {syncResult.historyError}

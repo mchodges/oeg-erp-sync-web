@@ -76,6 +76,14 @@ export async function fetchAllRecords(
   return records;
 }
 
+export async function fetchRecord(
+  tableId: string,
+  recordId: string,
+  baseId: string = BASE_ID,
+): Promise<AirtableRecord> {
+  return (await atFetch("GET", `/${baseId}/${tableId}/${recordId}`)) as AirtableRecord;
+}
+
 export async function createRecord(
   tableId: string,
   fields: Record<string, unknown>,

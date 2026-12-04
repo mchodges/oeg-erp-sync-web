@@ -2,6 +2,7 @@ import { fetchAllBidHistory, type BidHistoryRow } from "./supabase";
 import { buildDictionaryMap, fetchMasterCatalog, type MasterCatalogRecord } from "./airtablePricing";
 import { normalizeDescription } from "./normalizeText";
 import { unitsConflict } from "./units";
+import { scopeConflict } from "./inletScope";
 import { BENCHMARKS } from "./benchmarks";
 import { combineSplitBids, type AcceptedLine } from "./combineBids";
 import { parseBidDate, type TrendData, type TrendItem } from "./priceTrend";
@@ -38,6 +39,9 @@ export function buildTrendData(
       skipped.unitMismatch++;
       continue;
     }
+
+    // Same rule as the pricing report: an inlet stage and a whole inlet are never mixed.
+    if (scopeConflict(row.originalDescription, item.masterItemName)) continue;
 
     const dupeKey = `${row.projectName ?? ""}|${row.contractor}|${item.id}|${row.price}`;
     if (seen.has(dupeKey)) continue;

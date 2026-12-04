@@ -5,6 +5,7 @@ import {
   SOLID_WINDOW_MONTHS,
   STATS_WINDOWS_MONTHS,
 } from "@/lib/recommendedPrice";
+import { STAGE_GAP_MIN_BIDS, STAGE_GAP_SHARE, WIDE_SPREAD_RATIO } from "@/lib/priceCheck";
 import { Card } from "./ui";
 
 /** Share of a bid's influence left after it is `months` old. */
@@ -69,6 +70,20 @@ export function AboutPanel() {
             a typical item because every project is different.
           </li>
         </ol>
+      </Section>
+
+      <Section title="Inlet stages and CHECK warnings">
+        <p>
+          A line that prices one stage of an inlet is never counted as a whole inlet, and a whole-inlet line is never
+          counted as a stage, however it was matched. Those lines are left out and listed on the Estimate screen until
+          the match is corrected.
+        </p>
+        <p>
+          <b>CHECK</b> marks a price worth a second look even when it is Solid: lines were left out, or a whole inlet is
+          more than {Math.round(STAGE_GAP_SHARE * 100)}% below Stage 1 plus Stage 2 (when each has{" "}
+          {STAGE_GAP_MIN_BIDS}+ bids), or its middle half is spread {WIDE_SPREAD_RATIO} times or more. It never changes
+          a price.
+        </p>
       </Section>
 
       <Section title="Confidence">
