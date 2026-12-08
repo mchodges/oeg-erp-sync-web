@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test": "node node_modules/typescript/bin/tsc -p tsconfig.test.json && node --test .test-build/tests/inletStage.test.js .test-build/tests/boxCurve.test.js"
+    "test": "node node_modules/typescript/bin/tsc -p tsconfig.test.json && node --test .test-build/tests/inletStage.test.js .test-build/tests/boxCurve.test.js .test-build/tests/jobSize.test.js"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.110.0",

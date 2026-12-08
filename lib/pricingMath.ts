@@ -4,6 +4,7 @@ import type { MasterCatalogRecord } from "./airtablePricing";
 import { combineSplitBids, type AcceptedLine } from "./combineBids";
 import { normalizeDescription } from "./normalizeText";
 import { scopeConflict } from "./inletScope";
+import { applyJobSize, jobTotals } from "./jobSize";
 import {
   blendWithCurve,
   boxLabel,
@@ -154,8 +155,8 @@ export interface EstimateReport {
 }
 
 /**
- * Port of notebook Chunk 5: resolve → clean → dedupe → group → outlier screen → stats and recommended
- * price → merge onto catalog. `asOf` (YYYY-MM-DD) is "today" for the recency weighting.
+ * Port of notebook Chunk 5: resolve → clean → dedupe → group → outlier screen → leave out small jobs
+ * (lib/jobSize.ts) → stats and recommended price → merge onto catalog. `asOf` (YYYY-MM-DD) is "today" for the recency weighting.
  */
 export function computeEstimateReport(
   bidHistory: BidHistoryRow[],
@@ -289,6 +290,8 @@ export function computeEstimateReport(
     if (size && !item.excludeFromStats && normalizeUnit(item.standardUnit) === "LF") boxItems.set(item.id, size);
   }
   const boxBids: BoxBid[] = [];
+  const totals = jobTotals(bidHistory, dictionaryMap, masterCatalog);
+  const jobSize = new Map<string, { leftOut: number; note: string }>();
   for (const [masterItem, samples] of groups) {
     const item = catalogById.get(masterItem);
     // Allowance items are not priced at all, so there is nothing to screen.
@@ -311,14 +314,19 @@ export function computeEstimateReport(
     if (boxSize) {
       for (const s of kept) boxBids.push({ ...boxSize, price: s.price, date: s.date, projectName: s.projectName });
     }
+    // Core items are priced from typical-size jobs; allowance items are not priced at all.
+    const sized = item && !item.excludeFromStats
+      ? applyJobSize(item.masterItemName, kept, totals)
+      : { samples: kept, leftOut: 0, note: "" };
+    jobSize.set(masterItem, sized);
     // Count / average / median / low / high come from the recent window, not all history.
-    const recent = recentWindow(kept, asOf);
+    const recent = recentWindow(sized.samples, asOf);
     calcResults.set(masterItem, computeStats(recent.samples));
     statsWindows.set(masterItem, recent.label);
     if (!item?.excludeFromStats) {
-      recommendations.set(masterItem, recommend(kept, asOf));
+      recommendations.set(masterItem, recommend(sized.samples, asOf));
       if (item?.core) {
-        for (const m of monthlyHistory(kept, asOf)) {
+        for (const m of monthlyHistory(sized.samples, asOf)) {
           history.push({
             key: `${masterItem}|${m.month.slice(0, 7)}`,
             recordId: masterItem,
@@ -372,6 +380,7 @@ export function computeEstimateReport(
       excludeFromStats: item.excludeFromStats,
       combinedCount: combinedCounts.get(item.id) ?? 0,
       outliersRemoved: outlierCounts.get(item.id) ?? 0,
+      smallJobBidsLeftOut: jobSize.get(item.id)?.leftOut ?? 0,
       recommendedPrice: rec.price,
       priceBids: rec.bids,
       priceCheck: "",
@@ -383,9 +392,13 @@ export function computeEstimateReport(
       statsWindow: statsWindows.get(item.id) ?? "",
       priceBasis: item.excludeFromStats
         ? "Allowance item: not priced"
-        : statsWindows.has(item.id)
-          ? `${rec.basis}; table stats from ${statsWindows.get(item.id)}`
-          : rec.basis,
+        : [
+            rec.basis,
+            jobSize.get(item.id)?.note,
+            statsWindows.has(item.id) ? `table stats from ${statsWindows.get(item.id)}` : "",
+          ]
+            .filter(Boolean)
+            .join("; "),
       latestBidDate: rec.latestBidDate,
       core: item.core,
       manualOverride: item.manualOverride,

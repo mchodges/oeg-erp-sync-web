@@ -165,6 +165,8 @@ export interface MasterCatalogStat {
   combinedCount: number;
   /** Bids thrown out of this item's pricing because their price is far from the item's other bids. */
   outliersRemoved: number;
+  /** Bids left out of this item's prices because their job is under the size minimum (see lib/jobSize.ts). */
+  smallJobBidsLeftOut: number;
   /** Recency-weighted median of the item's bids (see lib/recommendedPrice.ts); null with no bids or for allowance items. */
   recommendedPrice: number | null;
   /** How many bids the recommended price uses. */

@@ -89,6 +89,7 @@ function toCsv(report: MasterCatalogStat[]): string {
       r.excludeFromStats ? "Allowance/contingency item — excluded from pricing stats" : "",
       r.combinedCount > 0 ? `${r.combinedCount} of ${r.count} samples combine a contractor's excavate and haul/place lines` : "",
       r.outliersRemoved > 0 ? `${r.outliersRemoved} bid${r.outliersRemoved === 1 ? "" : "s"} thrown out as price outliers` : "",
+      r.smallJobBidsLeftOut > 0 ? `${r.smallJobBidsLeftOut} bid${r.smallJobBidsLeftOut === 1 ? "" : "s"} from small jobs left out` : "",
     ]
       .filter(Boolean)
       .join("; "),
@@ -458,6 +459,11 @@ export function EstimatePanel() {
                             title="Samples built by adding one contractor's excavate line and haul/place line on one project"
                           >
                             {r.combinedCount} combined
+                          </span>
+                        )}
+                        {r.smallJobBidsLeftOut > 0 && (
+                          <span className="block text-[10px] font-sans text-gray-400" title={r.priceBasis}>
+                            {r.smallJobBidsLeftOut} small-job left out
                           </span>
                         )}
                       </td>

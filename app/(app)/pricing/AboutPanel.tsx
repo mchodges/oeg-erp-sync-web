@@ -7,6 +7,7 @@ import {
 } from "@/lib/recommendedPrice";
 import { STAGE_GAP_MIN_BIDS, STAGE_GAP_SHARE, WIDE_SPREAD_RATIO } from "@/lib/priceCheck";
 import { CURVE_GAP_SHARE, CURVE_WEIGHT_PROJECTS } from "@/lib/boxCurve";
+import { describeMinimum, JOB_SIZE_MIN_PROJECTS, TRADES } from "@/lib/jobSize";
 import { Card } from "./ui";
 
 /** Share of a bid's influence left after it is `months` old. */
@@ -71,6 +72,31 @@ export function AboutPanel() {
             a typical item because every project is different.
           </li>
         </ol>
+      </Section>
+
+      <Section title="Small jobs are left out of core prices">
+        <p>
+          For the core items, a bid counts only if its <b>whole job</b> is big enough. Everything of one trade on the bid
+          tab is added up, all sizes together. A job that reaches the minimum counts in full, however small the single
+          line; a job under it does not count for that trade. Each trade is tested on its own.
+        </p>
+        <ul className="list-disc pl-5 space-y-1">
+          {TRADES.map((t) => (
+            <li key={t.id}>
+              <b>{t.covers.charAt(0).toUpperCase() + t.covers.slice(1)}:</b> job has {describeMinimum(t)} or more.
+            </li>
+          ))}
+        </ul>
+        <p>
+          If fewer than {JOB_SIZE_MIN_PROJECTS} projects reach the minimum, the item uses all its bids. Everything not
+          listed (valves, service leads, RCBs and so on) always does. The Trends tab shows all bids.
+        </p>
+        <p>
+          <b>Estimating a small job?</b> These are typical-job prices, so mark them up. In the bid history through
+          December 2026, small jobs ran roughly 40 to 55% higher on sanitary manholes (under 1,000 LF of sanitary
+          main) and 15 to 30% higher on storm pipe and storm manholes (under 1,000 LF of storm pipe). Basin excavation
+          under 25,000 CY bid about $5 to $9 per CY, against under $3 typical.
+        </p>
       </Section>
 
       <Section title="Inlet stages and CHECK warnings">
